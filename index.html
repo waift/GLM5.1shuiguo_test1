@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>水果三消</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: linear-gradient(135deg, #e8f4fd 0%, #f0f7ff 50%, #e3eef9 100%);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.game-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+}
+
+/* 顶部信息栏 */
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  max-width: 420px;
+  padding: 8px 0;
+}
+
+.score-box {
+  background: #fff;
+  border-radius: 12px;
+  padding: 8px 20px;
+  box-shadow: 0 2px 12px rgba(59, 130, 246, 0.12);
+  text-align: center;
+  min-width: 110px;
+}
+
+.score-label {
+  font-size: 11px;
+  color: #94a3b8;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.score-value {
+  font-size: 28px;
+  font-weight: 800;
+  color: #1e40af;
+  line-height: 1.2;
+}
+
+.combo-box {
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  border-radius: 12px;
+  padding: 8px 20px;
+  text-align: center;
+  min-width: 100px;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.3s, transform 0.3s;
+}
+
+.combo-box.active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.combo-label {
+  font-size: 11px;
+  color: #fff;
+  letter-spacing: 1px;
+  font-weight: 600;
+}
+
+.combo-value {
+  font-size: 24px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.2;
+}
+
+/* 游戏棋盘 */
+.board-wrapper {
+  position: relative;
+  background: #fff;
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow: 0 4px 24px rgba(59, 130, 246, 0.15), 0 1px 4px rgba(0,0,0,0.06);
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  gap: 3px;
+  width: min(82vw, 400px);
+  height: min(82vw, 400px);
+}
+
+.cell {
+  position: relative;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: min(8.5vw, 38px);
+  background: #f1f5f9;
+}
+
+.cell:hover {
+  transform: scale(1.06);
+}
+
+.cell.selected {
+  animation: pulse-select 0.8s ease-in-out infinite;
+  z-index: 2;
+}
+
+@keyframes pulse-select {
+  0%, 100% { transform: scale(1.05); box-shadow: 0 0 0 2px #3b82f6; }
+  50% { transform: scale(1.12); box-shadow: 0 0 0 3px #60a5fa; }
+}
+
+.cell.hint {
+  animation: hint-glow 1s ease-in-out infinite;
+}
+
+@keyframes hint-glow {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3); }
+  50% { box-shadow: 0 0 8px 3px rgba(59, 130, 246, 0.5); }
+}
+
+/* 消除动画 */
+.cell.matched {
+  animation: match-pop 0.4s ease-out forwards;
+}
+
+@keyframes match-pop {
+  0% { transform: scale(1); opacity: 1; }
+  40% { transform: scale(1.3); opacity: 0.8; }
+  100% { transform: scale(0); opacity: 0; }
+}
+
+/* 掉落动画 */
+.cell.falling {
+  animation: fall-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes fall-in {
+  from { transform: translateY(calc(-100% - 6px)); opacity: 0.5; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* 交换动画 */
+.cell.swap-right { animation: swap-r 0.25s ease-in-out; }
+.cell.swap-left  { animation: swap-l 0.25s ease-in-out; }
+.cell.swap-down  { animation: swap-d 0.25s ease-in-out; }
+.cell.swap-up    { animation: swap-u 0.25s ease-in-out; }
+
+@keyframes swap-r { 0% { transform: translateX(calc(-100% - 3px)); } 100% { transform: translateX(0); } }
+@keyframes swap-l { 0% { transform: translateX(calc(100% + 3px)); }  100% { transform: translateX(0); } }
+@keyframes swap-d { 0% { transform: translateY(calc(-100% - 3px)); } 100% { transform: translateY(0); } }
+@keyframes swap-u { 0% { transform: translateY(calc(100% + 3px)); }  100% { transform: translateY(0); } }
+
+/* 飘分动画 */
+.score-float {
+  position: absolute;
+  font-size: 16px;
+  font-weight: 800;
+  color: #f59e0b;
+  pointer-events: none;
+  z-index: 100;
+  animation: float-up 0.9s ease-out forwards;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.15);
+}
+
+@keyframes float-up {
+  0% { opacity: 1; transform: translateY(0) scale(1); }
+  50% { opacity: 1; transform: translateY(-20px) scale(1.2); }
+  100% { opacity: 0; transform: translateY(-50px) scale(0.8); }
+}
+
+/* Combo 弹出 */
+.combo-popup {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  font-size: 42px;
+  font-weight: 900;
+  color: #f59e0b;
+  pointer-events: none;
+  z-index: 200;
+  text-shadow: 0 2px 8px rgba(245, 158, 11, 0.4), 0 0 20px rgba(245, 158, 11, 0.2);
+  animation: combo-burst 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  white-space: nowrap;
+}
+
+@keyframes combo-burst {
+  0% { transform: translate(-50%, -50%) scale(0) rotate(-10deg); opacity: 0; }
+  40% { transform: translate(-50%, -50%) scale(1.2) rotate(3deg); opacity: 1; }
+  70% { transform: translate(-50%, -50%) scale(1) rotate(0deg); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(0.9) rotate(0deg); opacity: 0; }
+}
+
+/* 粒子效果 */
+.particle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 150;
+  animation: particle-fly 0.6s ease-out forwards;
+}
+
+@keyframes particle-fly {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0); }
+}
+
+/* 底部按钮 */
+.footer {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.btn {
+  background: #fff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 8px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn:hover {
+  border-color: #3b82f6;
+  color: #1e40af;
+  background: #eff6ff;
+}
+
+.btn:active {
+  transform: scale(0.96);
+}
+
+/* 游戏结束遮罩 */
+.game-over-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(255,255,255,0.92);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  z-index: 300;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+.game-over-overlay.show {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.game-over-title {
+  font-size: 28px;
+  font-weight: 800;
+  color: #1e40af;
+}
+
+.game-over-score {
+  font-size: 20px;
+  color: #64748b;
+}
+
+.game-over-score span {
+  font-size: 32px;
+  font-weight: 800;
+  color: #f59e0b;
+}
+
+.btn-restart {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  padding: 12px 36px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.3);
+}
+
+.btn-restart:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
+}
+
+/* 移动端适配 */
+@media (max-width: 420px) {
+  .game-container { padding: 8px; gap: 8px; }
+  .header { max-width: 100%; }
+  .score-box { padding: 6px 14px; min-width: 90px; }
+  .score-value { font-size: 22px; }
+  .combo-box { padding: 6px 14px; min-width: 80px; }
+  .combo-value { font-size: 20px; }
+}
+</style>
+</head>
+<body>
+
+<div class="game-container">
+  <div class="header">
+    <div class="score-box">
+      <div class="score-label">得分</div>
+      <div class="score-value" id="scoreDisplay">0</div>
+    </div>
+    <div class="combo-box" id="comboBox">
+      <div class="combo-label">连击</div>
+      <div class="combo-value" id="comboDisplay">0</div>
+    </div>
+  </div>
+
+  <div class="board-wrapper">
+    <div class="board" id="board"></div>
+    <div class="game-over-overlay" id="gameOverOverlay">
+      <div class="game-over-title">无可用步数</div>
+      <div class="game-over-score">最终得分 <span id="finalScore">0</span></div>
+      <button class="btn-restart" onclick="initGame()">再来一局</button>
+    </div>
+  </div>
+
+  <div class="footer">
+    <button class="btn" onclick="showHint()">💡 提示</button>
+    <button class="btn" onclick="shuffleBoard()">🔀 洗牌</button>
+    <button class="btn" onclick="initGame()">🔄 重开</button>
+  </div>
+</div>
+
+<script>
+// ============ 游戏配置 ============
+const ROWS = 8;
+const COLS = 8;
+const FRUITS = ['🍎', '🍊', '🍋', '🍇', '🍓', '🫐'];
+const FRUIT_COLORS = ['#ef4444', '#f97316', '#eab308', '#8b5cf6', '#ec4899', '#3b82f6'];
+
+// ============ 游戏状态 ============
+let grid = [];         // grid[r][c] = fruit index
+let selected = null;   // { r, c }
+let score = 0;
+let combo = 0;
+let isAnimating = false;
+let cellElements = [];  // DOM references
+
+const boardEl = document.getElementById('board');
+const scoreEl = document.getElementById('scoreDisplay');
+const comboBoxEl = document.getElementById('comboBox');
+const comboEl = document.getElementById('comboDisplay');
+const gameOverEl = document.getElementById('gameOverOverlay');
+const finalScoreEl = document.getElementById('finalScore');
+
+// ============ 初始化 ============
+function initGame() {
+  score = 0;
+  combo = 0;
+  selected = null;
+  isAnimating = false;
+  gameOverEl.classList.remove('show');
+  updateUI();
+
+  // 生成无初始匹配的棋盘
+  grid = [];
+  for (let r = 0; r < ROWS; r++) {
+    grid[r] = [];
+    for (let c = 0; c < COLS; c++) {
+      let fruit;
+      do {
+        fruit = randInt(FRUITS.length);
+      } while (wouldMatch(r, c, fruit));
+      grid[r][c] = fruit;
+    }
+  }
+
+  renderBoard();
+}
+
+// 检查放置是否会造成初始匹配
+function wouldMatch(r, c, fruit) {
+  // 水平检查：左边2个相同
+  if (c >= 2 && grid[r][c-1] === fruit && grid[r][c-2] === fruit) return true;
+  // 垂直检查：上面2个相同
+  if (r >= 2 && grid[r-1][c] === fruit && grid[r-2][c] === fruit) return true;
+  return false;
+}
+
+// ============ 渲染 ============
+function renderBoard() {
+  boardEl.innerHTML = '';
+  cellElements = [];
+  for (let r = 0; r < ROWS; r++) {
+    cellElements[r] = [];
+    for (let c = 0; c < COLS; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.textContent = FRUITS[grid[r][c]];
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      cell.addEventListener('click', () => onCellClick(r, c));
+      boardEl.appendChild(cell);
+      cellElements[r][c] = cell;
+    }
+  }
+}
+
+function updateCell(r, c) {
+  if (grid[r][c] === -1) {
+    cellElements[r][c].textContent = '';
+  } else {
+    cellElements[r][c].textContent = FRUITS[grid[r][c]];
+  }
+}
+
+function updateUI() {
+  scoreEl.textContent = score.toLocaleString();
+  comboEl.textContent = combo > 0 ? `x${combo}` : '0';
+  if (combo >= 2) {
+    comboBoxEl.classList.add('active');
+  } else {
+    comboBoxEl.classList.remove('active');
+  }
+}
+
+// ============ 点击处理 ============
+function onCellClick(r, c) {
+  if (isAnimating) return;
+
+  if (!selected) {
+    selected = { r, c };
+    cellElements[r][c].classList.add('selected');
+    return;
+  }
+
+  // 点击已选中的格子 -> 取消选择
+  if (selected.r === r && selected.c === c) {
+    cellElements[r][c].classList.remove('selected');
+    selected = null;
+    return;
+  }
+
+  // 判断是否相邻
+  const dr = Math.abs(selected.r - r);
+  const dc = Math.abs(selected.c - c);
+  const isAdj = (dr + dc) === 1;
+
+  if (!isAdj) {
+    // 不相邻：切换选中
+    cellElements[selected.r][selected.c].classList.remove('selected');
+    selected = { r, c };
+    cellElements[r][c].classList.add('selected');
+    return;
+  }
+
+  // 相邻：尝试交换
+  cellElements[selected.r][selected.c].classList.remove('selected');
+  trySwap(selected.r, selected.c, r, c);
+  selected = null;
+}
+
+// ============ 交换逻辑 ============
+async function trySwap(r1, c1, r2, c2) {
+  isAnimating = true;
+
+  // 执行交换
+  swap(r1, c1, r2, c2);
+  await playSwapAnim(r1, c1, r2, c2);
+
+  // 检查匹配
+  const matches = findMatches();
+  if (matches.length === 0) {
+    // 无匹配，换回
+    swap(r1, c1, r2, c2);
+    await playSwapAnim(r1, c1, r2, c2);
+    isAnimating = false;
+    return;
+  }
+
+  // 有匹配 -> 消除循环
+  combo = 0;
+  await processMatches();
+
+  // 检查是否还有可用步
+  if (!hasValidMove()) {
+    finalScoreEl.textContent = score.toLocaleString();
+    gameOverEl.classList.add('show');
+  }
+
+  isAnimating = false;
+}
+
+function swap(r1, c1, r2, c2) {
+  const tmp = grid[r1][c1];
+  grid[r1][c1] = grid[r2][c2];
+  grid[r2][c2] = tmp;
+}
+
+async function playSwapAnim(r1, c1, r2, c2) {
+  const dir1 = r2 > r1 ? 'down' : r2 < r1 ? 'up' : c2 > c1 ? 'right' : 'left';
+  const dir2 = dir1 === 'down' ? 'up' : dir1 === 'up' ? 'down' : dir1 === 'right' ? 'left' : 'right';
+
+  updateCell(r1, c1);
+  updateCell(r2, c2);
+
+  cellElements[r1][c1].classList.add(`swap-${dir1}`);
+  cellElements[r2][c2].classList.add(`swap-${dir2}`);
+
+  await wait(260);
+  cellElements[r1][c1].classList.remove(`swap-${dir1}`);
+  cellElements[r2][c2].classList.remove(`swap-${dir2}`);
+}
+
+// ============ 匹配检测 ============
+function findMatches() {
+  const matched = new Set();
+
+  // 水平扫描
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS - 2; c++) {
+      const f = grid[r][c];
+      if (f === -1) continue;
+      let len = 1;
+      while (c + len < COLS && grid[r][c + len] === f) len++;
+      if (len >= 3) {
+        for (let i = 0; i < len; i++) matched.add(r * COLS + (c + i));
+      }
+      c += len - 1;
+    }
+  }
+
+  // 垂直扫描
+  for (let c = 0; c < COLS; c++) {
+    for (let r = 0; r < ROWS - 2; r++) {
+      const f = grid[r][c];
+      if (f === -1) continue;
+      let len = 1;
+      while (r + len < ROWS && grid[r + len][c] === f) len++;
+      if (len >= 3) {
+        for (let i = 0; i < len; i++) matched.add((r + i) * COLS + c);
+      }
+      r += len - 1;
+    }
+  }
+
+  return Array.from(matched).map(idx => ({ r: Math.floor(idx / COLS), c: idx % COLS }));
+}
+
+// ============ 消除 & 下落循环 ============
+async function processMatches() {
+  let matches = findMatches();
+
+  while (matches.length > 0) {
+    combo++;
+
+    // 计分
+    const basePoints = matches.length * 10;
+    const comboMultiplier = Math.min(combo, 10);
+    const points = basePoints * comboMultiplier;
+    score += points;
+
+    // 显示飘分
+    showScoreFloat(matches, points);
+
+    // combo 弹出
+    if (combo >= 2) {
+      showComboPopup(combo);
+    }
+
+    updateUI();
+
+    // 消除动画
+    for (const { r, c } of matches) {
+      cellElements[r][c].classList.add('matched');
+      spawnParticles(r, c);
+    }
+
+    await wait(400);
+
+    // 清除数据
+    for (const { r, c } of matches) {
+      grid[r][c] = -1;
+      cellElements[r][c].classList.remove('matched');
+      cellElements[r][c].textContent = '';
+    }
+
+    // 下落
+    await applyGravity();
+
+    // 填充新水果
+    await fillEmpty();
+
+    await wait(100);
+
+    // 再检测
+    matches = findMatches();
+  }
+}
+
+async function applyGravity() {
+  let moved = false;
+
+  for (let c = 0; c < COLS; c++) {
+    let writeRow = ROWS - 1;
+    for (let r = ROWS - 1; r >= 0; r--) {
+      if (grid[r][c] !== -1) {
+        if (r !== writeRow) {
+          grid[writeRow][c] = grid[r][c];
+          grid[r][c] = -1;
+          moved = true;
+        }
+        writeRow--;
+      }
+    }
+  }
+
+  if (moved) {
+    renderBoard();
+    // 给移动过的格子加下落动画
+    for (let c = 0; c < COLS; c++) {
+      for (let r = ROWS - 1; r >= 0; r--) {
+        if (grid[r][c] !== -1) {
+          cellElements[r][c].classList.add('falling');
+        }
+      }
+    }
+    await wait(350);
+    // 清除动画类
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        cellElements[r][c].classList.remove('falling');
+      }
+    }
+  }
+}
+
+async function fillEmpty() {
+  let filled = false;
+
+  for (let c = 0; c < COLS; c++) {
+    for (let r = 0; r < ROWS; r++) {
+      if (grid[r][c] === -1) {
+        grid[r][c] = randInt(FRUITS.length);
+        filled = true;
+      }
+    }
+  }
+
+  if (filled) {
+    renderBoard();
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        cellElements[r][c].classList.add('falling');
+      }
+    }
+    await wait(350);
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        cellElements[r][c].classList.remove('falling');
+      }
+    }
+  }
+}
+
+// ============ 有效步检测 ============
+function hasValidMove() {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      // 尝试和右边交换
+      if (c < COLS - 1) {
+        swap(r, c, r, c + 1);
+        if (findMatches().length > 0) { swap(r, c, r, c + 1); return true; }
+        swap(r, c, r, c + 1);
+      }
+      // 尝试和下面交换
+      if (r < ROWS - 1) {
+        swap(r, c, r + 1, c);
+        if (findMatches().length > 0) { swap(r, c, r + 1, c); return true; }
+        swap(r, c, r + 1, c);
+      }
+    }
+  }
+  return false;
+}
+
+// 找到一个有效步（提示用）
+function findHint() {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (c < COLS - 1) {
+        swap(r, c, r, c + 1);
+        if (findMatches().length > 0) { swap(r, c, r, c + 1); return [{ r, c }, { r, c: c + 1 }]; }
+        swap(r, c, r, c + 1);
+      }
+      if (r < ROWS - 1) {
+        swap(r, c, r + 1, c);
+        if (findMatches().length > 0) { swap(r, c, r + 1, c); return [{ r, c }, { r: r + 1, c }]; }
+        swap(r, c, r + 1, c);
+      }
+    }
+  }
+  return null;
+}
+
+// ============ 提示 & 洗牌 ============
+function showHint() {
+  if (isAnimating) return;
+  const hint = findHint();
+  if (!hint) return;
+
+  // 清除之前的提示
+  document.querySelectorAll('.cell.hint').forEach(el => el.classList.remove('hint'));
+
+  hint.forEach(({ r, c }) => {
+    cellElements[r][c].classList.add('hint');
+  });
+
+  setTimeout(() => {
+    document.querySelectorAll('.cell.hint').forEach(el => el.classList.remove('hint'));
+  }, 1500);
+}
+
+function shuffleBoard() {
+  if (isAnimating) return;
+  isAnimating = true;
+
+  // Fisher-Yates 洗牌
+  const flat = [];
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      flat.push(grid[r][c]);
+
+  for (let i = flat.length - 1; i > 0; i--) {
+    const j = randInt(i + 1);
+    [flat[i], flat[j]] = [flat[j], flat[i]];
+  }
+
+  let idx = 0;
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      grid[r][c] = flat[idx++];
+
+  // 消除初始匹配并填充
+  let matches = findMatches();
+  while (matches.length > 0) {
+    for (const { r, c } of matches) {
+      grid[r][c] = randInt(FRUITS.length);
+    }
+    matches = findMatches();
+  }
+
+  renderBoard();
+  combo = 0;
+  updateUI();
+
+  // 检查是否有可用步
+  if (!hasValidMove()) {
+    shuffleBoard();
+    return;
+  }
+
+  isAnimating = false;
+}
+
+// ============ 特效 ============
+function showScoreFloat(matches, points) {
+  // 在匹配区域中心显示飘分
+  let sumR = 0, sumC = 0;
+  matches.forEach(m => { sumR += m.r; sumC += m.c; });
+  const avgR = sumR / matches.length;
+  const avgC = sumC / matches.length;
+
+  const rect = boardEl.getBoundingClientRect();
+  const cellSize = rect.width / COLS;
+
+  const float = document.createElement('div');
+  float.className = 'score-float';
+  float.textContent = `+${points}`;
+  float.style.left = `${avgC * cellSize + cellSize / 2}px`;
+  float.style.top = `${avgR * cellSize}px`;
+
+  const wrapper = boardEl.parentElement;
+  wrapper.appendChild(float);
+
+  setTimeout(() => float.remove(), 900);
+}
+
+function showComboPopup(comboNum) {
+  const texts = ['', '', 'GREAT!', 'AMAZING!', 'FANTASTIC!', 'INCREDIBLE!', 'UNSTOPPABLE!'];
+  const text = comboNum >= texts.length ? '🔥 LEGENDARY!' : texts[comboNum];
+
+  const popup = document.createElement('div');
+  popup.className = 'combo-popup';
+  popup.textContent = text;
+
+  const wrapper = boardEl.parentElement;
+  wrapper.appendChild(popup);
+
+  setTimeout(() => popup.remove(), 800);
+}
+
+function spawnParticles(r, c) {
+  const rect = boardEl.getBoundingClientRect();
+  const cellSize = rect.width / COLS;
+  const cx = c * cellSize + cellSize / 2;
+  const cy = r * cellSize + cellSize / 2;
+  const fruitIdx = grid[r][c];
+  const color = fruitIdx >= 0 ? FRUIT_COLORS[fruitIdx] : '#fbbf24';
+
+  const wrapper = boardEl.parentElement;
+
+  for (let i = 0; i < 5; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.style.background = color;
+    p.style.left = `${cx}px`;
+    p.style.top = `${cy}px`;
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 20 + Math.random() * 30;
+    p.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+    p.style.setProperty('--dy', `${Math.sin(angle) * dist}px`);
+    wrapper.appendChild(p);
+    setTimeout(() => p.remove(), 600);
+  }
+}
+
+// ============ 工具函数 ============
+function randInt(max) {
+  return Math.floor(Math.random() * max);
+}
+
+function wait(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// ============ 启动 ============
+initGame();
+</script>
+
+</body>
+</html>
